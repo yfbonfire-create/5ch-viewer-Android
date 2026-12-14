@@ -43,7 +43,7 @@ object UserDataStore {
         }
     }
 
-    fun setMonospace(value: Boolean) {
+    fun updateMonospace(value: Boolean) {
         monospace = value
         appContext?.getSharedPreferences("viewer", Context.MODE_PRIVATE)
             ?.edit()?.putBoolean("monospace", value)?.apply()
