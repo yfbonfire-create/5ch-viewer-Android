@@ -73,7 +73,7 @@ class SettingsActivity : Activity() {
         monoSwitch.textSize = 15f
         monoSwitch.isChecked = UserDataStore.monospace
         monoSwitch.setOnCheckedChangeListener { _, checked ->
-            UserDataStore.setMonospace(checked)
+            UserDataStore.updateMonospace(checked)
         }
         content.addView(monoSwitch)
 
