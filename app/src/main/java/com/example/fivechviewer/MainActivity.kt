@@ -28,6 +28,7 @@ class MainActivity : Activity() {
     private var menuError: String? = null
     private var query: String = ""
     private var items: List<Item> = emptyList()
+    private var refreshingFavorites = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +38,7 @@ class MainActivity : Activity() {
         root.orientation = LinearLayout.VERTICAL
 
         root.addView(Ui.titleBar(this, "5chビューア",
+            "一括更新" to { refreshFavoriteThreads() },
             "＋板" to { showAddBoardDialog() },
             "履歴" to { startActivity(Intent(this, HistoryActivity::class.java)) },
             "設定" to { startActivity(Intent(this, SettingsActivity::class.java)) }
@@ -101,6 +103,63 @@ class MainActivity : Activity() {
                     loadMenu()
                 }
                 rebuild()
+            }
+        )
+    }
+
+    /**
+     * お気に入りスレを一括更新する。板ごとに subject.txt を1回だけ取得し、
+     * レス数とタイトルを追随させる。subject.txt に無いスレは dat落ちとして数える。
+     */
+    private fun refreshFavoriteThreads() {
+        val favorites = UserDataStore.threadFavorites.toList()
+        if (favorites.isEmpty()) {
+            Ui.toast(this, "お気に入りスレがありません")
+            return
+        }
+        if (refreshingFavorites) return
+        refreshingFavorites = true
+        statusView.text = "お気に入りスレを更新中…（${favorites.size}件）"
+        BBSClient.async(
+            work = {
+                var updated = 0
+                var missing = 0
+                var failedBoards = 0
+                val byBoard = favorites.groupBy { it.target().board().id }
+                for ((_, favs) in byBoard) {
+                    val board = favs.first().target().board()
+                    val summaries = try {
+                        BBSClient.fetchThreads(board)
+                    } catch (e: Exception) {
+                        failedBoards++
+                        continue
+                    }
+                    val byKey = summaries.associateBy { it.threadKey }
+                    for (fav in favs) {
+                        val summary = byKey[fav.threadKey]
+                        if (summary == null) {
+                            missing++
+                        } else {
+                            fav.lastResCount = summary.resCount
+                            fav.title = summary.title
+                            updated++
+                        }
+                    }
+                }
+                Triple(updated, missing, failedBoards)
+            },
+            onSuccess = { (updated, missing, failedBoards) ->
+                refreshingFavorites = false
+                UserDataStore.save()
+                val parts = mutableListOf("更新${updated}件")
+                if (missing > 0) parts.add("dat落ち${missing}件")
+                if (failedBoards > 0) parts.add("取得失敗${failedBoards}板")
+                statusView.text = "一括更新: " + parts.joinToString(" / ")
+                rebuild()
+            },
+            onError = { message ->
+                refreshingFavorites = false
+                statusView.text = "一括更新に失敗: $message"
             }
         )
     }
